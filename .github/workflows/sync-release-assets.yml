@@ -1,0 +1,30 @@
+name: Sync Release Assets
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/packages/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload .capypkg files to matching GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for tag_dir in docs/packages/*; do
+            [ -d "$tag_dir" ] || continue
+            tag="$(basename "$tag_dir")"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" "$tag_dir"/*.capypkg --clobber
+            else
+              gh release create "$tag" "$tag_dir"/*.capypkg --title "Capy Official Plugins $tag" --notes "Signed official Capy .capypkg packages ($tag)."
+            fi
+          done
