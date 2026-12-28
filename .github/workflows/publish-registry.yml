@@ -1,0 +1,34 @@
+name: Verify Signed Plugin Registry
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/index.json"
+  workflow_dispatch:
+
+jobs:
+  verify-index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate docs/index.json structure
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("docs/index.json")
+          env = json.loads(p.read_text(encoding="utf-8"))
+          assert env.get("schema_version") == 1, "unexpected schema_version"
+          assert env.get("signature", {}).get("algorithm") == "ed25519", "missing ed25519 signature"
+          assert env["signature"].get("signer_key_id") == "capy-official-v1", "unexpected signer_key_id"
+          idx = json.loads(env["index_json"])
+          assert idx.get("schema_version") == 1
+          plugins = idx.get("plugins", [])
+          assert len(plugins) > 0, "no plugins listed in index.json"
+          for item in plugins:
+              assert item.get("id") and item.get("version") and item.get("artifacts")
+              for triple, art in item["artifacts"].items():
+                  assert art["url"].startswith("https://"), f"non-https url: {art['url']}"
+                  assert len(art["sha256"]) == 64, f"invalid sha256 for {item['id']}@{triple}"
+          print(f"Verified structure of {len(plugins)} plugins in docs/index.json")
+          PY
